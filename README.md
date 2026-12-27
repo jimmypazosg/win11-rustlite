@@ -42,9 +42,9 @@ A modular, lightweight, and reversible Rust CLI toolkit to **diagnose, measure (
 
 ### `rustlite-tray` — Native Win32 System Tray Monitor
 
-- **Ultra-lightweight footprint:** ~130 KB portable `.exe` (`release-small`), ~2.2 MB private memory, ~0% idle CPU.
+- **Ultra-lightweight footprint:** ~146 KB portable `.exe` (`release-small`), ~2.1 MB private memory, ~0% idle CPU.
 - **Dynamic GDI tray icon:** Generated in memory with zero external `.ico` files — Green (`< 70%` RAM), Amber (`70–85%`), Red (`>= 85%`), refreshed every 5 seconds via Win32 `SetTimer`.
-- **Live tooltip & native context menu:** Shows Physical RAM, Commit Charge, and process count, with quick actions (*Refresh now*, *Open Task Manager*, *Exit*).
+- **Live tooltip & native context menu:** Shows Physical RAM, Commit Charge, process count, **on-demand Top 5 processes by RAM**, and quick actions (*Refresh now*, *Open Task Manager*, *Windows Startup Apps*, reversible *Start with Windows* toggle, *Exit*).
 
 ### `rustlite-pack` — Declarative & Interactive Official Pack Manager
 
@@ -109,7 +109,7 @@ cargo build --profile release-small --workspace
 The portable executables are generated at:
 
 - `target\release-small\rustlite-diag.exe` (~455 KB)
-- `target\release-small\rustlite-tray.exe` (~130 KB)
+- `target\release-small\rustlite-tray.exe` (~146 KB)
 - `target\release-small\rustlite-pack.exe` (~424 KB)
 
 ### Usage on the Lab Machine (Target)
@@ -236,9 +236,9 @@ Conjunto modular, ligero y reversible de herramientas CLI en Rust para **diagnos
 
 ### `rustlite-tray` — Monitor nativo Win32 en bandeja del sistema
 
-- **Huella mínima:** binario portable de ~130 KB (`release-small`), ~2.2 MB de memoria privada y ~0% CPU en reposo.
+- **Huella mínima:** binario portable de ~146 KB (`release-small`), ~2.1 MB de memoria privada y ~0% CPU en reposo.
 - **Icono GDI dinámico:** generado en memoria sin archivos `.ico` externos — Verde (`< 70%` RAM), Ámbar (`70–85%`), Rojo (`>= 85%`), actualizado cada 5 segundos con Win32 `SetTimer`.
-- **Tooltip en vivo y menú contextual nativo:** muestra RAM física, *Commit Charge* y nº de procesos, con acciones rápidas (*Actualizar ahora*, *Abrir Administrador de tareas*, *Salir*).
+- **Tooltip en vivo y menú contextual nativo:** muestra RAM física, *Commit Charge*, nº de procesos, **Top 5 procesos por RAM bajo demanda**, y acciones rápidas (*Actualizar ahora*, *Abrir Administrador de tareas*, *Aplicaciones de inicio*, casilla reversible *Iniciar con Windows*, *Salir*).
 
 ### `rustlite-pack` — Gestor declarativo e interactivo de packs oficiales
 
@@ -303,7 +303,7 @@ cargo build --profile release-small --workspace
 Los binarios portables quedarán en:
 
 - `target\release-small\rustlite-diag.exe` (~455 KB)
-- `target\release-small\rustlite-tray.exe` (~130 KB)
+- `target\release-small\rustlite-tray.exe` (~146 KB)
 - `target\release-small\rustlite-pack.exe` (~424 KB)
 
 ### Uso en el equipo de laboratorio (Target)

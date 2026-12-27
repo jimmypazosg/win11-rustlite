@@ -7,8 +7,8 @@
 ## Estado actual
 
 - **Fase:** Fase 4 iniciada — `crates/rustlite-pack` (orquestador declarativo e interactivo de packs oficiales sobre `winget`)
-- **Último paso completado:** Paso 16 — `crates/rustlite-pack` (**424 KB**, 13/13 tests) probado en ciclo completo en el Target: instalación (`4/4` verificados SHA256), benchmark (`fd` **1.84×** vs `Get-ChildItem`), `audit-startup` (**0** entradas nuevas) y desinstalación completa reversible (`uninstall search-files`).
-- **Próximo paso pendiente:** Decidir el enfoque gráfico para usuarios de escritorio (potenciar `rustlite-tray.exe` con menú ampliado / *Iniciar con Windows*, o añadir un pack de utilidades gráficas ligeras).
+- **Último paso completado:** Paso 17 (`v0.3.0`) — `crates/rustlite-tray` (**145.5 KB**, 15/15 tests) verificado en vivo en el Target tras reinicio con *Iniciar con Windows* activo (`HKCU\Run\Win11RustLiteTray` detectado por `audit-startup`): **2.14 MB** de memoria privada, **14.66 MB** Working Set, 187 handles y 0.05 s de CPU.
+- **Próximo paso pendiente:** Confirmar commit/push de `v0.3.0` (`crates/rustlite-tray`, `Cargo.toml`, `README.md`, `BITACORA.md`).
 - **Git:** Rama `main` inicializada y sincronizada con `origin/main` en GitHub.
 
 ---
@@ -155,6 +155,16 @@
   - **Orquestación sobre `winget` vs. reempaquetado:** delegar la descarga e instalación a `winget --id <ID> --exact` conserva la cadena de confianza oficial (repos de GitHub + verificación SHA256 de Microsoft) mientras ofrece una experiencia unificada de pack 100% reversible.
   - **Cálculo declarativo de diferencias (`compute_manage_plan`):** comparar el estado actual (`installed: &[bool]`) contra el estado deseado (`desired: &[bool]`) permite marcar y desmarcar herramientas en una sola pantalla y ejecutar solo los cambios necesarios.
 
+### Paso 17 — `rustlite-tray v0.3.0`: mejoras 100% gráficas para usuario de escritorio
+- **Qué se hizo:**
+  - Se subió la versión del workspace a `0.3.0` en `Cargo.toml` y se añadieron las features Win32 `Win32_System_Diagnostics_ToolHelp`, `Win32_System_Threading` y `Win32_System_Registry` exclusivamente a `crates/rustlite-tray/Cargo.toml`.
+  - En `crates/rustlite-tray/src/monitor.rs` se añadió `read_top_processes(5)` usando APIs Win32 puras (`CreateToolhelp32Snapshot`, `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)`, `GetProcessMemoryInfo`) ejecutado **solo bajo demanda al abrir el menú** (manteniendo ~0% CPU en reposo) y agrupado por nombre de proceso.
+  - Se creó `crates/rustlite-tray/src/autorun.rs` con `RegKeyGuard` RAII para leer y alternar la entrada `Win11RustLiteTray` en `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (100% reversible y visible en *Aplicaciones de inicio* / `rustlite-diag audit-startup`).
+  - En `crates/rustlite-tray/src/tray.rs` se amplió el menú contextual nativo con: **Top 5 procesos (RAM)**, **Aplicaciones de inicio (Windows)** (`ms-settings:startupapps`) y casilla **Iniciar con Windows** (`MF_CHECKED` / `MF_UNCHECKED`).
+  - Pasaron **15/15 tests unitarios** en todo el workspace (2 nuevos en `rustlite-tray`), 0 warnings, binario `release-small` de **145.5 KB** desplegado en `C:\Lab\rustlite-tray.exe` del Target y verificado tras reinicio real: arrancó automáticamente (`Win11RustLiteTray` visible en `rustlite-diag audit-startup`) con **2.14 MB de memoria privada**, **14.66 MB de Working Set**, **187 handles** y **0.05 s de CPU**.
+- **Conceptos clave:**
+  - **Medición bajo demanda vs. polling continuo:** enumerar todos los procesos solo cuando el usuario hace clic en el icono evita gastar CPU cada 5 segundos y mantiene la huella mínima en segundo plano.
+
 ---
 
 ## Hitos completados (Fases 1, 2 y 3)
@@ -172,3 +182,4 @@
 - [x] **Paso 14:** `rustlite-diag v0.2.0` — subcomando `audit-startup` (Fase 3) con Win32 Registry + `StartupApproved` + sanitización automática (7/7 tests, 455.5 KB).
 - [x] **Paso 15:** `crates/rustlite-tray` (Fase 2) — monitor nativo Win32 en bandeja del sistema con icono dinámico GDI y menú contextual (9/9 tests workspace, **129.5 KB** en `release-small`).
 - [x] **Paso 16:** `crates/rustlite-pack` (Fase 4) — gestor de packs oficiales sobre `winget` con `list`, `status`, `install`, `uninstall` y `manage` interactivo (13/13 tests workspace, **424 KB** en `release-small`, verificado `--dry-run` en Target).
+- [x] **Paso 17:** `rustlite-tray v0.3.0` — menú gráfico ampliado (Top 5 procesos por RAM bajo demanda, acceso a *Aplicaciones de inicio* y casilla *Iniciar con Windows*, 15/15 tests workspace, **145.5 KB**).

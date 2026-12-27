@@ -1,12 +1,13 @@
 #![cfg(windows)]
 
-use crate::monitor::{read_memory, MemoryReading, PressureLevel};
+use crate::autorun::{is_autorun_enabled, toggle_autorun};
+use crate::monitor::{read_memory, read_top_processes, MemoryReading, PressureLevel};
 use std::cell::RefCell;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    CreateCompatibleBitmap, CreateCompatibleDC, CreateSolidBrush, DeleteDC, DeleteObject,
-    Ellipse, FillRect, GetDC, ReleaseDC, SelectObject,
+    CreateCompatibleBitmap, CreateCompatibleDC, CreateSolidBrush, DeleteDC, DeleteObject, Ellipse,
+    FillRect, GetDC, ReleaseDC, SelectObject,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{
@@ -17,20 +18,24 @@ use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
     DestroyIcon, DestroyMenu, DispatchMessageW, GetCursorPos, GetMessageW, KillTimer,
     PostQuitMessage, RegisterClassW, SetForegroundWindow, SetTimer, TrackPopupMenu,
-    TranslateMessage, HICON, ICONINFO, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, SW_SHOWNORMAL,
-    TPM_BOTTOMALIGN, TPM_LEFTALIGN, WM_APP, WM_COMMAND, WM_DESTROY, WM_LBUTTONUP, WM_RBUTTONUP,
-    WM_TIMER, WNDCLASSW,
+    TranslateMessage, HICON, ICONINFO, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING,
+    MF_UNCHECKED, MSG, SW_SHOWNORMAL, TPM_BOTTOMALIGN, TPM_LEFTALIGN, WM_APP, WM_COMMAND,
+    WM_DESTROY, WM_LBUTTONUP, WM_RBUTTONUP, WM_TIMER, WNDCLASSW,
 };
 
 const WM_TRAY_ICON: u32 = WM_APP + 1;
 const TIMER_ID: usize = 1;
 const REFRESH_INTERVAL_MS: u32 = 5_000;
 const TRAY_ICON_ID: u32 = 1;
+const TOP_PROCESSES_COUNT: usize = 5;
 
 const MENU_ID_STATUS: usize = 1001;
 const MENU_ID_REFRESH: usize = 1002;
 const MENU_ID_TASKMGR: usize = 1003;
-const MENU_ID_EXIT: usize = 1004;
+const MENU_ID_STARTUP_SETTINGS: usize = 1004;
+const MENU_ID_AUTORUN: usize = 1005;
+const MENU_ID_EXIT: usize = 1006;
+const MENU_ID_PROC_BASE: usize = 1100;
 
 struct TrayState {
     hwnd: HWND,
@@ -153,7 +158,6 @@ fn create_status_icon(level: PressureLevel) -> Result<HICON, String> {
             bottom: size,
         };
 
-        // Fondo negro en color_bmp + fondo blanco en mask_bmp => exterior transparente.
         let black_brush = CreateSolidBrush(COLORREF(0x0000_0000));
         let white_brush = CreateSolidBrush(COLORREF(0x00FF_FFFF));
         let fill_color = COLORREF((r as u32) | ((g as u32) << 8) | ((b as u32) << 16));
@@ -162,7 +166,6 @@ fn create_status_icon(level: PressureLevel) -> Result<HICON, String> {
         FillRect(color_dc, &rect, black_brush);
         FillRect(mask_dc, &rect, white_brush);
 
-        // Circulo relleno de color en color_bmp y negro (opaco) en mask_bmp.
         let prev_c_brush = SelectObject(color_dc, status_brush.into());
         let _ = Ellipse(color_dc, 1, 1, size - 1, size - 1);
         SelectObject(color_dc, prev_c_brush);
@@ -197,12 +200,17 @@ fn create_status_icon(level: PressureLevel) -> Result<HICON, String> {
 
 fn show_context_menu(hwnd: HWND) {
     let summary = STATE.with(|s| {
-        s.borrow()
-            .as_ref()
-            .and_then(|st| st.last_reading)
-            .map(|r| r.format_menu_summary())
-            .unwrap_or_else(|| "Win11-RustLite".to_string())
-    });
+        if let Some(st) = s.borrow_mut().as_mut() {
+            st.refresh();
+            st.last_reading.map(|r| r.format_menu_summary())
+        } else {
+            None
+        }
+    })
+    .unwrap_or_else(|| "Win11-RustLite".to_string());
+
+    let top_procs = read_top_processes(TOP_PROCESSES_COUNT);
+    let autorun_on = is_autorun_enabled();
 
     // SAFETY: creacion y destruccion balanceada del HMENU nativo.
     unsafe {
@@ -211,14 +219,63 @@ fn show_context_menu(hwnd: HWND) {
         };
 
         let status_w = to_wide(&summary);
+        let _ = AppendMenuW(
+            menu,
+            MF_STRING | MF_GRAYED,
+            MENU_ID_STATUS,
+            PCWSTR(status_w.as_ptr()),
+        );
+
+        if !top_procs.is_empty() {
+            let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+            let header_w = to_wide("Top 5 procesos (RAM):");
+            let _ = AppendMenuW(
+                menu,
+                MF_STRING | MF_GRAYED,
+                MENU_ID_PROC_BASE,
+                PCWSTR(header_w.as_ptr()),
+            );
+            for (idx, p) in top_procs.iter().enumerate() {
+                let line_w = to_wide(&p.format_menu_line());
+                let _ = AppendMenuW(
+                    menu,
+                    MF_STRING | MF_GRAYED,
+                    MENU_ID_PROC_BASE + 1 + idx,
+                    PCWSTR(line_w.as_ptr()),
+                );
+            }
+        }
+
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+
         let refresh_w = to_wide("Actualizar ahora");
         let taskmgr_w = to_wide("Abrir Administrador de tareas");
+        let startup_w = to_wide("Aplicaciones de inicio (Windows)");
+        let autorun_w = to_wide("Iniciar con Windows");
         let exit_w = to_wide("Salir");
 
-        let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, MENU_ID_STATUS, PCWSTR(status_w.as_ptr()));
-        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         let _ = AppendMenuW(menu, MF_STRING, MENU_ID_REFRESH, PCWSTR(refresh_w.as_ptr()));
         let _ = AppendMenuW(menu, MF_STRING, MENU_ID_TASKMGR, PCWSTR(taskmgr_w.as_ptr()));
+        let _ = AppendMenuW(
+            menu,
+            MF_STRING,
+            MENU_ID_STARTUP_SETTINGS,
+            PCWSTR(startup_w.as_ptr()),
+        );
+
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+        let check_flag = if autorun_on {
+            MF_CHECKED
+        } else {
+            MF_UNCHECKED
+        };
+        let _ = AppendMenuW(
+            menu,
+            MF_STRING | check_flag,
+            MENU_ID_AUTORUN,
+            PCWSTR(autorun_w.as_ptr()),
+        );
+
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         let _ = AppendMenuW(menu, MF_STRING, MENU_ID_EXIT, PCWSTR(exit_w.as_ptr()));
 
@@ -238,9 +295,9 @@ fn show_context_menu(hwnd: HWND) {
     }
 }
 
-fn open_task_manager() {
+fn shell_open(target: &str) {
     let verb = to_wide("open");
-    let file = to_wide("taskmgr.exe");
+    let file = to_wide(target);
     // SAFETY: punteros UTF-16 validos terminados en NUL.
     unsafe {
         ShellExecuteW(
@@ -286,7 +343,11 @@ unsafe extern "system" fn wnd_proc(
                         }
                     });
                 }
-                MENU_ID_TASKMGR => open_task_manager(),
+                MENU_ID_TASKMGR => shell_open("taskmgr.exe"),
+                MENU_ID_STARTUP_SETTINGS => shell_open("ms-settings:startupapps"),
+                MENU_ID_AUTORUN => {
+                    let _ = toggle_autorun();
+                }
                 MENU_ID_EXIT => {
                     STATE.with(|s| {
                         if let Some(st) = s.borrow_mut().as_mut() {
