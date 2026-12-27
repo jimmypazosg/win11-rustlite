@@ -1,5 +1,6 @@
 mod compare;
 mod metrics;
+mod startup;
 
 use clap::{Parser, Subcommand};
 use std::fs;
@@ -50,6 +51,17 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+
+    /// Audita (solo lectura) las entradas de inicio automatico Run (HKCU/HKLM) y su estado.
+    AuditStartup {
+        /// Ruta opcional para guardar el reporte sanitizado en JSON.
+        #[arg(long, short = 'o')]
+        out: Option<PathBuf>,
+
+        /// Emite el reporte en formato JSON estructurado por stdout.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -63,6 +75,7 @@ fn main() -> ExitCode {
             top,
             json,
         } => run_compare(antes, despues, top, json),
+        Commands::AuditStartup { out, json } => run_audit_startup(out, json),
     };
 
     match result {
@@ -170,4 +183,32 @@ fn load_snapshot(path: &PathBuf) -> Result<metrics::Snapshot, String> {
         .map_err(|e| format!("No se pudo leer '{}': {e}", path.display()))?;
     serde_json::from_str(&raw)
         .map_err(|e| format!("JSON invalido en '{}': {e}", path.display()))
+}
+
+fn run_audit_startup(out: Option<PathBuf>, as_json: bool) -> Result<(), String> {
+    let report = startup::audit_startup()?;
+
+    if let Some(out_path) = out {
+        let json = serde_json::to_string_pretty(&report)
+            .map_err(|e| format!("No se pudo serializar la auditoria a JSON: {e}"))?;
+        if let Some(parent) = out_path.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent).map_err(|e| {
+                    format!("No se pudo crear el directorio '{}': {e}", parent.display())
+                })?;
+            }
+        }
+        fs::write(&out_path, json)
+            .map_err(|e| format!("No se pudo escribir '{}': {e}", out_path.display()))?;
+    }
+
+    if as_json {
+        let json = serde_json::to_string_pretty(&report)
+            .map_err(|e| format!("No se pudo serializar la auditoria a JSON: {e}"))?;
+        println!("{json}");
+    } else {
+        startup::print_startup_report(&report);
+    }
+
+    Ok(())
 }

@@ -7,8 +7,8 @@
 ## Estado actual
 
 - **Fase:** Fase 1 (MVP) completada — `crates/rustlite-diag`
-- **Último paso completado:** Paso 13 (`v0.1.2`) — Delta de `WebView2 por App Padre` en `compare`, refactor DRY (`print_group_diff_table`), 5/5 tests en verde, binario `release-small` de 440 KB desplegado y verificado en el Target vía SSH.
-- **Próximo paso pendiente:** Confirmar commit/push de `v0.1.2` y pasar a Fase 3 (subcomando `audit-startup` para auditar entradas de inicio `Run` en HKCU/HKLM) y luego Fase 2 (`crates/rustlite-tray`).
+- **Último paso completado:** Paso 14 (`v0.2.0`) — Nuevo subcomando `audit-startup` (auditoría solo lectura de `HKCU\Run`, `HKLM\Run`, `HKLM\Run32` y estado real vía `StartupApproved`), 7/7 tests en verde, binario `release-small` de 455.5 KB verificado en el Target vía SSH.
+- **Próximo paso pendiente:** Confirmar commit/push de `v0.2.0` y comenzar el Paso 4 (Fase 2: crear `crates/rustlite-tray`, monitor ligero nativo en bandeja del sistema).
 - **Git:** Rama `main` inicializada y sincronizada con `origin/main` en GitHub.
 
 ---
@@ -120,6 +120,16 @@
 - **Conceptos clave:**
   - **DRY y tamaño de binario:** factorizar helpers de formato (`print_group_diff_table`) no solo hace el código más legible; con `opt-level = "z"` y `lto = true`, también reduce las llamadas duplicadas a `std::fmt` y el tamaño final del `.exe`.
 
+### Paso 14 — `rustlite-diag v0.2.0`: subcomando `audit-startup` (Fase 3)
+- **Qué se hizo:**
+  - Se activó el feature `Win32_System_Registry` en el crate `windows` del workspace (`Cargo.toml`) y se subió la versión a `0.2.0`.
+  - Se creó `crates/rustlite-diag/src/startup.rs` con un guard RAII (`RegKeyGuard(HKEY)` + `impl Drop`) para leer de forma segura y **100% solo lectura** las claves `HKCU\Run`, `HKLM\Run` y `HKLM\WOW6432Node\...\Run` junto con `Explorer\StartupApproved\Run` y `Run32`.
+  - Se añadió sanitización automática de rutas de usuario (`C:\Users\<nombre>\` → `C:\Users\<USER>\`, preservando `Public` y `Default`) y el subcomando CLI `rustlite-diag audit-startup [--out <archivo.json>] [--json]`.
+  - Pasaron 7/7 tests unitarios sin warnings, se compiló `release-small` (**455.5 KB**) y se verificó en vivo en el Target vía SSH (distinguiendo correctamente entradas activas frente a entradas deshabilitadas en el Administrador de tareas).
+- **Conceptos clave:**
+  - **RAII y `Drop` en Rust:** encapsular un handle nativo de Win32 (`HKEY`) en un `struct` con `impl Drop` garantiza que `RegCloseKey` siempre se ejecuta al salir del ámbito, incluso ante retornos anticipados o errores.
+  - **`StartupApproved\Run` en Windows 11:** desactivar una app desde el Administrador de tareas no borra su entrada en `Run`; escribe un `REG_BINARY` cuyo primer byte es impar (`0x03`, `0x07`, ...) si está deshabilitada o par (`0x02`, `0x06`, ...) si está habilitada.
+
 ---
 
 ## Hitos completados (Fase 1)
@@ -134,3 +144,4 @@
 - [x] **Paso 11:** Flujo remoto seguro por OpenSSH en LAN (mDNS + Ed25519 + `administrators_authorized_keys`) y hallazgos sobre Widgets/UCPD en Windows 11.
 - [x] **Paso 12:** Verificación real `baseline_ssh.json` vs `post_sin_widgets.json` por SSH (`Widgets 2→0`, `-68.8 MB` directos; RAM usada `2844.8 MB` / `5153.8 MB` disponibles).
 - [x] **Paso 13:** `rustlite-diag v0.1.2` — tabla `WebView2 por App Padre` en `compare`, 5/5 tests en verde, binario `release-small` de 440 KB verificado en Target vía SSH.
+- [x] **Paso 14:** `rustlite-diag v0.2.0` — subcomando `audit-startup` (Fase 3) con Win32 Registry + `StartupApproved` + sanitización automática (7/7 tests, 455.5 KB).
