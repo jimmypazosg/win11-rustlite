@@ -31,13 +31,20 @@ A modular, lightweight, and reversible Rust CLI toolkit to **diagnose, measure (
   - System Cache & Kernel Total
 - **System Counters:** Total processes, threads, and handles.
 - **Windows 11 Focus Groups (Working Set & instances):**
-  - `msedgewebview2`
+  - `msedgewebview2` (plus automatic **WebView2 by Parent App** attribution in both `snapshot` and `compare`)
   - `Browsers (total)` (`msedge`, `chrome`, `firefox`, `brave`, `opera`, `vivaldi`, `arc`, `waterfox`, `librewolf`, `zen`)
-  - `Widgets` (`widgets`, `widgetservice`)
+  - `Widgets` (`widgets`, `widgetservice`, `widgetboard`)
   - `SearchHost`
   - `StartMenuExperienceHost`
 - **Top Process Groups:** Aggregated by normalized process name (top 15 by default).
-- **Before vs. After Comparison:** Computes deltas in MB (MiB) and `%`, rendered as a terminal table or structured JSON (`--json`).
+- **Before vs. After Comparison:** Computes deltas in MB (MiB) and `%` (including WebView2 parent-app deltas), rendered as a terminal table or structured JSON (`--json`).
+- **Read-Only Startup Audit (`audit-startup`):** Reads `HKCU\Run`, `HKLM\Run`, and `HKLM\Run32` together with Windows 11 `StartupApproved\Run` / `Run32` (distinguishing active vs. Task Manager–disabled entries) and automatically sanitizes user profile paths (`C:\Users\<USER>\...`).
+
+### `rustlite-tray` — Native Win32 System Tray Monitor
+
+- **Ultra-lightweight footprint:** ~130 KB portable `.exe` (`release-small`), ~2.2 MB private memory, ~0% idle CPU.
+- **Dynamic GDI tray icon:** Generated in memory with zero external `.ico` files — Green (`< 70%` RAM), Amber (`70–85%`), Red (`>= 85%`), refreshed every 5 seconds via Win32 `SetTimer`.
+- **Live tooltip & native context menu:** Shows Physical RAM, Commit Charge, and process count, with quick actions (*Refresh now*, *Open Task Manager*, *Exit*).
 
 ### Workspace Structure
 
@@ -45,7 +52,8 @@ A modular, lightweight, and reversible Rust CLI toolkit to **diagnose, measure (
 win11-rustlite/
 ├── Cargo.toml                # Cargo workspace and build profiles (dev, release, release-small)
 ├── crates/
-│   └── rustlite-diag/        # Phase 1 (MVP): JSON snapshot capture & before/after comparator
+│   ├── rustlite-diag/        # Phase 1 & 3: snapshot, compare (WebView2 parent diffs), audit-startup
+│   └── rustlite-tray/        # Phase 2: native Win32 system tray monitor (~130 KB)
 ├── docs/
 │   └── BITACORA.md           # Public progress & learning log
 ├── LICENSE                   # MIT License
@@ -54,9 +62,9 @@ win11-rustlite/
 
 ### Roadmap
 
-- **Phase 1 (MVP — current):** `crates/rustlite-diag` — Portable CLI to capture anonymized RAM, Commit Charge, and grouped process snapshots in JSON, and compare two snapshots showing MB and percentage deltas.
-- **Phase 2 (Optional):** `crates/rustlite-tray` — Minimal system tray utility with lightweight live metrics.
-- **Phase 3 (Optional):** Startup auditing (`Run` HKCU/HKLM) and auditable verification scripts.
+- [x] **Phase 1 (MVP):** `crates/rustlite-diag` — Portable CLI to capture anonymized RAM, Commit Charge, WebView2 parent attribution, and grouped process snapshots in JSON, and compare two snapshots showing MB and percentage deltas.
+- [x] **Phase 2:** `crates/rustlite-tray` — Minimal native Win32 system tray utility with dynamic GDI status icon and live metrics (~130 KB binary, ~2.2 MB private RAM).
+- [x] **Phase 3:** `rustlite-diag audit-startup` — Read-only startup auditing (`Run` HKCU/HKLM/Run32 + `StartupApproved`) with automatic path sanitization.
 
 ### Build Requirements (Host Machine)
 
@@ -73,28 +81,28 @@ git clone https://github.com/jimmypazosg/win11-rustlite.git
 cd win11-rustlite
 ```
 
-Run unit tests:
+Run all workspace unit tests:
 
 ```powershell
-cargo test -p rustlite-diag
+cargo test --workspace
 ```
 
 Standard release build:
 
 ```powershell
-cargo build --release -p rustlite-diag
+cargo build --release --workspace
 ```
 
 Size-optimized build (`release-small`: `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"`):
 
 ```powershell
-cargo build --profile release-small -p rustlite-diag
+cargo build --profile release-small --workspace
 ```
 
-The portable executable is generated at:
+The portable executables are generated at:
 
-- `target\release\rustlite-diag.exe` (standard release)
-- `target\release-small\rustlite-diag.exe` (smallest binary)
+- `target\release-small\rustlite-diag.exe` (~455 KB)
+- `target\release-small\rustlite-tray.exe` (~130 KB)
 
 ### Usage on the Lab Machine (Target)
 
@@ -134,6 +142,17 @@ Additional options:
 ```powershell
 .\rustlite-diag.exe compare before.json after.json --json
 ```
+
+#### 4. Audit startup entries (read-only)
+
+```powershell
+.\rustlite-diag.exe audit-startup
+.\rustlite-diag.exe audit-startup --out startup.local.json
+```
+
+#### 5. Launch the lightweight system tray monitor
+
+Double-click `rustlite-tray.exe` (or run `C:\Lab\rustlite-tray.exe` from `Win + R`). No console window opens; hover the tray icon for live RAM/Commit stats or right-click to refresh, open Task Manager, or exit.
 
 #### Example Output (anonymized sample)
 
@@ -198,13 +217,20 @@ Conjunto modular, ligero y reversible de herramientas CLI en Rust para **diagnos
   - Caché del sistema y memoria total del kernel
 - **Contadores del sistema:** Total de procesos, hilos (*threads*) y *handles*.
 - **Grupos de foco en Windows 11 (*Working Set* e instancias):**
-  - `msedgewebview2`
+  - `msedgewebview2` (con detección automática de **WebView2 por App Padre** tanto en `snapshot` como en `compare`)
   - `Browsers (total)` (`msedge`, `chrome`, `firefox`, `brave`, `opera`, `vivaldi`, `arc`, `waterfox`, `librewolf`, `zen`)
-  - `Widgets` (`widgets`, `widgetservice`)
+  - `Widgets` (`widgets`, `widgetservice`, `widgetboard`)
   - `SearchHost`
   - `StartMenuExperienceHost`
 - **Top grupos de procesos:** Agrupados por nombre normalizado de proceso (top 15 por defecto).
-- **Comparativa antes vs. después:** Calcula diferencias en MB (MiB) y `%`, mostradas en tabla legible por consola o en JSON estructurado (`--json`).
+- **Comparativa antes vs. después:** Calcula diferencias en MB (MiB) y `%` (incluyendo cambios de WebView2 por app padre), mostradas en tabla legible por consola o en JSON estructurado (`--json`).
+- **Auditoría de inicio de solo lectura (`audit-startup`):** Lee `HKCU\Run`, `HKLM\Run` y `HKLM\Run32` junto con `StartupApproved\Run` / `Run32` de Windows 11 (distinguiendo entradas activas frente a deshabilitadas en el Administrador de tareas) y sanitiza automáticamente las rutas de perfil (`C:\Users\<USER>\...`).
+
+### `rustlite-tray` — Monitor nativo Win32 en bandeja del sistema
+
+- **Huella mínima:** binario portable de ~130 KB (`release-small`), ~2.2 MB de memoria privada y ~0% CPU en reposo.
+- **Icono GDI dinámico:** generado en memoria sin archivos `.ico` externos — Verde (`< 70%` RAM), Ámbar (`70–85%`), Rojo (`>= 85%`), actualizado cada 5 segundos con Win32 `SetTimer`.
+- **Tooltip en vivo y menú contextual nativo:** muestra RAM física, *Commit Charge* y nº de procesos, con acciones rápidas (*Actualizar ahora*, *Abrir Administrador de tareas*, *Salir*).
 
 ### Estructura del workspace
 
@@ -212,7 +238,8 @@ Conjunto modular, ligero y reversible de herramientas CLI en Rust para **diagnos
 win11-rustlite/
 ├── Cargo.toml                # Workspace Cargo y perfiles (dev, release, release-small)
 ├── crates/
-│   └── rustlite-diag/        # Fase 1 (MVP): captura de snapshots JSON y comparador antes/después
+│   ├── rustlite-diag/        # Fases 1 y 3: snapshot, compare (deltas WebView2 padre), audit-startup
+│   └── rustlite-tray/        # Fase 2: monitor nativo Win32 en bandeja del sistema (~130 KB)
 ├── docs/
 │   └── BITACORA.md           # Bitácora pública de progreso y aprendizaje
 ├── LICENSE                   # Licencia MIT
@@ -221,9 +248,9 @@ win11-rustlite/
 
 ### Hoja de ruta
 
-- **Fase 1 (MVP — actual):** `crates/rustlite-diag` — CLI portable para capturar RAM, *Commit Charge* y top N procesos agrupados en JSON anonimizado, y comparar dos snapshots mostrando diferencias en MB y porcentaje.
-- **Fase 2 (Opcional):** `crates/rustlite-tray` — Utilidad mínima en bandeja del sistema con métricas ligeras en vivo.
-- **Fase 3 (Opcional):** Auditoría de inicio automático (`Run` HKCU/HKLM) y scripts auditables de verificación.
+- [x] **Fase 1 (MVP):** `crates/rustlite-diag` — CLI portable para capturar RAM, *Commit Charge*, atribución de WebView2 por app padre y top N procesos agrupados en JSON anonimizado, y comparar dos snapshots mostrando diferencias en MB y porcentaje.
+- [x] **Fase 2:** `crates/rustlite-tray` — Utilidad mínima nativa Win32 en bandeja del sistema con icono GDI dinámico y métricas en vivo (~130 KB, ~2.2 MB de RAM privada).
+- [x] **Fase 3:** `rustlite-diag audit-startup` — Auditoría de inicio automático de solo lectura (`Run` HKCU/HKLM/Run32 + `StartupApproved`) con sanitización automática de rutas.
 
 ### Requisitos de compilación (Equipo Host)
 
@@ -240,28 +267,28 @@ git clone https://github.com/jimmypazosg/win11-rustlite.git
 cd win11-rustlite
 ```
 
-Ejecutar los tests unitarios:
+Ejecutar todos los tests unitarios del workspace:
 
 ```powershell
-cargo test -p rustlite-diag
+cargo test --workspace
 ```
 
 Compilación release estándar:
 
 ```powershell
-cargo build --release -p rustlite-diag
+cargo build --release --workspace
 ```
 
 Compilación optimizada en tamaño (`release-small`: `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"`):
 
 ```powershell
-cargo build --profile release-small -p rustlite-diag
+cargo build --profile release-small --workspace
 ```
 
-El binario portable quedará en:
+Los binarios portables quedarán en:
 
-- `target\release\rustlite-diag.exe` (release estándar)
-- `target\release-small\rustlite-diag.exe` (tamaño mínimo)
+- `target\release-small\rustlite-diag.exe` (~455 KB)
+- `target\release-small\rustlite-tray.exe` (~130 KB)
 
 ### Uso en el equipo de laboratorio (Target)
 
@@ -301,6 +328,17 @@ Opciones adicionales:
 ```powershell
 .\rustlite-diag.exe compare antes.json despues.json --json
 ```
+
+#### 4. Auditar programas de inicio (solo lectura)
+
+```powershell
+.\rustlite-diag.exe audit-startup
+.\rustlite-diag.exe audit-startup --out startup.local.json
+```
+
+#### 5. Lanzar el monitor ligero en bandeja del sistema
+
+Haz doble clic en `rustlite-tray.exe` (o ejecútalo desde `Win + R` → `C:\Lab\rustlite-tray.exe`). No abre ventana de consola; pasa el ratón por el icono para ver RAM/Commit en vivo o haz clic derecho para actualizar, abrir el Administrador de tareas o salir.
 
 #### Ejemplo de salida (datos ficticios anonimizados)
 
