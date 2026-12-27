@@ -7,8 +7,8 @@
 ## Estado actual
 
 - **Fase:** Fase 1 (MVP) completada — `crates/rustlite-diag`
-- **Último paso completado:** Paso 9 — `README.md` bilingüe (EN/ES), inicialización de Git en `main` y primer push al repositorio público (`49b6c86`).
-- **Próximo paso pendiente:** Paso 10 — Decidir siguiente mejora en `rustlite-diag` (ej. incluir `widgetboard` en el grupo `Widgets` y/o añadir columna de proceso padre para `msedgewebview2`) o avanzar a Fase 2/3.
+- **Último paso completado:** Paso 10 (v0.1.1) — Agrupación de `widgetboard` en `Widgets` y detección automática del proceso padre de `msedgewebview2` en `rustlite-diag`, compilado en `release-small` (440.5 KB).
+- **Próximo paso pendiente:** Probar `rustlite-diag v0.1.1` en el equipo de laboratorio (Target) tras el reinicio y confirmar si se hace commit/push de v0.1.1.
 - **Git:** Rama `main` inicializada y sincronizada con `origin/main` en GitHub.
 
 ---
@@ -77,6 +77,16 @@
   - `git status --ignored -s`: audita qué archivos están ignorados (`!!`) frente a los no rastreados (`??`) antes del primer commit.
   - `git ls-remote --symref <url> HEAD`: consulta la rama por defecto de un repositorio remoto sin descargar nada.
 
+### Paso 10 — Mejora `rustlite-diag v0.1.1`: `widgetboard` en `Widgets` y detección de proceso padre de `msedgewebview2`
+- **Qué se hizo:**
+  - **9A (`widgetboard`):** Se extrajo `is_widget_process` usando la macro `matches!` en `crates/rustlite-diag/src/metrics.rs` para agrupar `widgets`, `widgetservice` y `widgetboard` tanto en `top_groups` como en `focus_groups`.
+  - **9B (Proceso padre de `msedgewebview2`):** Se añadió `resolve_webview2_host`, que recorre `process.parent()` de `sysinfo` hacia arriba saltando subprocesos hijos de `msedgewebview2` (con límite de 16 saltos anti-ciclos) hasta encontrar la app anfitriona real (ej. `searchhost`, `widgets`). Se añadió `webview2_by_parent` a `Snapshot` con `#[serde(default, skip_serializing_if = "Vec::is_empty")]` (100% retrocompatible con snapshots v0.1.0) y se imprimió la tabla `WebView2 por App Padre` en `snapshot`.
+  - **Versión y compilación:** Se subió la versión del workspace a `0.1.1` en `Cargo.toml`, pasaron los 4 tests unitarios (`cargo test -p rustlite-diag`) y se compiló el binario portable `target/release-small/rustlite-diag.exe` (**440.5 KB**).
+- **Conceptos clave:**
+  - **`matches!` y DRY:** centralizar la clasificación en una función auxiliar evita divergencias entre el ranking general y los focos.
+  - **Closures genéricas (`F: Fn(...)`) para testabilidad:** inyectar la búsqueda de procesos como closure permite probar árboles de padres anidados, nodos huérfanos y ciclos en tests unitarios sin depender del SO.
+  - **Retrocompatibilidad con `#[serde(default)]`:** permite evolucionar el esquema JSON sin romper la lectura de snapshots anteriores.
+
 ---
 
 ## Hitos completados (Fase 1)
@@ -87,3 +97,4 @@
 - [x] **Paso 6:** Prueba en vivo local de `snapshot` y `compare`.
 - [x] **Paso 7–8:** Mediciones reales y comparativa `antes.json` vs `despues.json` en el equipo de laboratorio (Target).
 - [x] **Paso 9:** `README.md` bilingüe, revisión de sanitización, inicialización de Git (`main`) y primer push a GitHub.
+- [x] **Paso 10:** `rustlite-diag v0.1.1` (`widgetboard` en `Widgets` + tabla `WebView2 por App Padre`, binario `release-small` de 440.5 KB).

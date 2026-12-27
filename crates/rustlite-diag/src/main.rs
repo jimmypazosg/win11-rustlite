@@ -129,6 +129,23 @@ fn run_snapshot(out: PathBuf, top: usize, label: Option<String>) -> Result<(), S
         );
     }
 
+    if !snapshot.webview2_by_parent.is_empty() {
+        println!();
+        println!(
+            "{:<26} {:>10} {:>13}",
+            "WebView2 por App Padre", "Instancias", "Memoria (MB)"
+        );
+        println!("{}", "-".repeat(52));
+        for g in &snapshot.webview2_by_parent {
+            println!(
+                "{:<26} {:>10} {:>13.1}",
+                g.group_name,
+                g.instances,
+                metrics::bytes_to_mib(g.working_set_bytes)
+            );
+        }
+    }
+
     Ok(())
 }
 

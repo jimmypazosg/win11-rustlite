@@ -348,6 +348,7 @@ mod tests {
                 working_set_bytes: webview_mb * mb,
                 virtual_bytes: webview_mb * mb,
             }],
+            webview2_by_parent: Vec::new(),
         }
     }
 

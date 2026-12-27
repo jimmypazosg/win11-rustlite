@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
-use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 pub const BYTES_PER_MIB: f64 = 1024.0 * 1024.0;
 pub const SCHEMA_VERSION: u32 = 1;
@@ -17,6 +17,8 @@ pub struct Snapshot {
     pub counts: SystemCounts,
     pub focus_groups: Vec<ProcessGroup>,
     pub top_groups: Vec<ProcessGroup>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub webview2_by_parent: Vec<ProcessGroup>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -70,8 +72,10 @@ pub fn capture_snapshot(top_n: usize, label: Option<String>) -> Result<Snapshot,
 
     let mut grouped: HashMap<String, ProcessGroup> = HashMap::new();
     let mut focus_map: HashMap<&'static str, ProcessGroup> = init_focus_groups();
+    let mut webview2_parents: HashMap<String, ProcessGroup> = HashMap::new();
 
-    for process in sys.processes().values() {
+    let processes = sys.processes();
+    for process in processes.values() {
         let raw_name = process.name().to_string_lossy();
         let norm = normalize_process_name(&raw_name);
         let ws = process.memory();
@@ -99,6 +103,30 @@ pub fn capture_snapshot(top_n: usize, label: Option<String>) -> Result<Snapshot,
                 fg.virtual_bytes = fg.virtual_bytes.saturating_add(vm);
             }
         }
+
+        if norm == "msedgewebview2" {
+            let host = resolve_webview2_host(process.parent().map(|p| p.as_u32()), |pid| {
+                processes.get(&Pid::from_u32(pid)).map(|parent_proc| {
+                    (
+                        parent_proc.name().to_string_lossy().into_owned(),
+                        parent_proc.parent().map(|pp| pp.as_u32()),
+                    )
+                })
+            });
+            webview2_parents
+                .entry(host.clone())
+                .and_modify(|g| {
+                    g.instances = g.instances.saturating_add(1);
+                    g.working_set_bytes = g.working_set_bytes.saturating_add(ws);
+                    g.virtual_bytes = g.virtual_bytes.saturating_add(vm);
+                })
+                .or_insert_with(|| ProcessGroup {
+                    group_name: host,
+                    instances: 1,
+                    working_set_bytes: ws,
+                    virtual_bytes: vm,
+                });
+        }
     }
 
     let mut top_groups: Vec<ProcessGroup> = grouped.into_values().collect();
@@ -108,6 +136,13 @@ pub fn capture_snapshot(top_n: usize, label: Option<String>) -> Result<Snapshot,
             .then_with(|| a.group_name.cmp(&b.group_name))
     });
     top_groups.truncate(top_n);
+
+    let mut webview2_by_parent: Vec<ProcessGroup> = webview2_parents.into_values().collect();
+    webview2_by_parent.sort_by(|a, b| {
+        b.working_set_bytes
+            .cmp(&a.working_set_bytes)
+            .then_with(|| a.group_name.cmp(&b.group_name))
+    });
 
     let focus_order = [
         "msedgewebview2",
@@ -135,6 +170,7 @@ pub fn capture_snapshot(top_n: usize, label: Option<String>) -> Result<Snapshot,
         counts,
         focus_groups,
         top_groups,
+        webview2_by_parent,
     })
 }
 
@@ -182,12 +218,43 @@ pub fn is_browser_process(norm: &str) -> bool {
     )
 }
 
+pub fn is_widget_process(norm: &str) -> bool {
+    matches!(norm, "widgets" | "widgetservice" | "widgetboard")
+}
+
+/// Walks up the parent PID chain until it finds the first ancestor that is not `msedgewebview2`.
+/// Stops on missing parents or after a safe hop limit to prevent cycles.
+pub fn resolve_webview2_host<F>(start_parent: Option<u32>, lookup: F) -> String
+where
+    F: Fn(u32) -> Option<(String, Option<u32>)>,
+{
+    let mut current = start_parent;
+    let mut hops = 0usize;
+    while let Some(pid) = current {
+        if hops >= 16 {
+            break;
+        }
+        hops += 1;
+        match lookup(pid) {
+            Some((raw_name, next_parent)) => {
+                let norm = normalize_process_name(&raw_name);
+                if norm != "msedgewebview2" && !norm.is_empty() {
+                    return canonical_group_name(&norm);
+                }
+                current = next_parent;
+            }
+            None => return "unknown".to_string(),
+        }
+    }
+    "unknown".to_string()
+}
+
 pub fn canonical_group_name(norm: &str) -> String {
     if norm == "msedgewebview2" {
         "msedgewebview2".to_string()
     } else if is_browser_process(norm) {
         format!("browser:{norm}")
-    } else if norm == "widgets" || norm == "widgetservice" {
+    } else if is_widget_process(norm) {
         "widgets".to_string()
     } else {
         norm.to_string()
@@ -199,7 +266,7 @@ pub fn classify_focus_group(norm: &str) -> Option<&'static str> {
         Some("msedgewebview2")
     } else if is_browser_process(norm) {
         Some("Browsers (total)")
-    } else if norm == "widgets" || norm == "widgetservice" {
+    } else if is_widget_process(norm) {
         Some("Widgets")
     } else if norm == "searchhost" {
         Some("SearchHost")
@@ -319,6 +386,8 @@ mod tests {
         assert_eq!(canonical_group_name("chrome"), "browser:chrome");
         assert_eq!(canonical_group_name("msedge"), "browser:msedge");
         assert_eq!(canonical_group_name("widgetservice"), "widgets");
+        assert_eq!(canonical_group_name("widgetboard"), "widgets");
+        assert_eq!(classify_focus_group("widgetboard"), Some("Widgets"));
         assert_eq!(classify_focus_group("searchhost"), Some("SearchHost"));
         assert_eq!(
             classify_focus_group("startmenuexperiencehost"),
@@ -331,5 +400,23 @@ mod tests {
     fn formats_known_utc_timestamps() {
         assert_eq!(format_unix_utc(0), "1970-01-01T00:00:00Z");
         assert_eq!(format_unix_utc(1_700_000_000), "2023-11-14T22:13:20Z");
+    }
+
+    #[test]
+    fn resolves_webview2_host_across_nested_children() {
+        let mut table: HashMap<u32, (&str, Option<u32>)> = HashMap::new();
+        table.insert(10, ("SearchHost.exe", Some(1)));
+        table.insert(20, ("msedgewebview2.exe", Some(10)));
+        table.insert(30, ("msedgewebview2.exe", Some(20)));
+        table.insert(40, ("WidgetBoard.exe", Some(1)));
+        table.insert(50, ("msedgewebview2.exe", Some(50))); // cycle guard
+
+        let lookup = |pid: u32| table.get(&pid).map(|&(n, p)| (n.to_string(), p));
+
+        assert_eq!(resolve_webview2_host(Some(30), lookup), "searchhost");
+        assert_eq!(resolve_webview2_host(Some(40), lookup), "widgets");
+        assert_eq!(resolve_webview2_host(Some(999), lookup), "unknown");
+        assert_eq!(resolve_webview2_host(Some(50), lookup), "unknown");
+        assert_eq!(resolve_webview2_host(None, lookup), "unknown");
     }
 }
