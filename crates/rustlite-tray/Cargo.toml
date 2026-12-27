@@ -1,0 +1,21 @@
+[package]
+name = "rustlite-tray"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Monitor nativo ultra-ligero en bandeja del sistema (Win32) para RAM y Commit Charge en Windows 11."
+
+[[bin]]
+name = "rustlite-tray"
+path = "src/main.rs"
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_System_ProcessStatus",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }

@@ -6,9 +6,9 @@
 
 ## Estado actual
 
-- **Fase:** Fase 1 (MVP) completada — `crates/rustlite-diag`
-- **Último paso completado:** Paso 14 (`v0.2.0`) — Nuevo subcomando `audit-startup` (auditoría solo lectura de `HKCU\Run`, `HKLM\Run`, `HKLM\Run32` y estado real vía `StartupApproved`), 7/7 tests en verde, binario `release-small` de 455.5 KB verificado en el Target vía SSH.
-- **Próximo paso pendiente:** Confirmar commit/push de `v0.2.0` y comenzar el Paso 4 (Fase 2: crear `crates/rustlite-tray`, monitor ligero nativo en bandeja del sistema).
+- **Fase:** Fases 1, 2 y 3 (MVP completo) implementadas — `crates/rustlite-diag` + `crates/rustlite-tray`
+- **Último paso completado:** Paso 15 (`v0.2.0`) — `crates/rustlite-tray` (129.5 KB) probado en vivo en el Target: **2.15 MB** de memoria privada, **16.21 MB** Working Set (con DLLs compartidas de Win32), 3 hilos, 194 handles y 0.17 s de CPU.
+- **Próximo paso pendiente:** Commit/push de `crates/rustlite-tray` y actualización de `README.md` con `audit-startup` y `rustlite-tray`.
 - **Git:** Rama `main` inicializada y sincronizada con `origin/main` en GitHub.
 
 ---
@@ -130,9 +130,20 @@
   - **RAII y `Drop` en Rust:** encapsular un handle nativo de Win32 (`HKEY`) en un `struct` con `impl Drop` garantiza que `RegCloseKey` siempre se ejecuta al salir del ámbito, incluso ante retornos anticipados o errores.
   - **`StartupApproved\Run` en Windows 11:** desactivar una app desde el Administrador de tareas no borra su entrada en `Run`; escribe un `REG_BINARY` cuyo primer byte es impar (`0x03`, `0x07`, ...) si está deshabilitada o par (`0x02`, `0x06`, ...) si está habilitada.
 
+### Paso 15 — Fase 2: `crates/rustlite-tray` (monitor nativo Win32 en bandeja del sistema)
+- **Qué se hizo:**
+  - Se añadió `crates/rustlite-tray` como segundo miembro del workspace Cargo (`Cargo.toml`), reutilizando `windows` con las features GUI nativas (`Win32_UI_Shell`, `Win32_UI_WindowsAndMessaging`, `Win32_Graphics_Gdi`, `Win32_System_ProcessStatus`, `Win32_System_LibraryLoader`).
+  - Se creó `src/monitor.rs` (lectura de `GetPerformanceInfo`, clasificación de presión Verde `<70%` / Ámbar `70–85%` / Rojo `>=85%`, formato de tooltip dentro del límite Win32 de 127 UTF-16 chars y 2 tests unitarios) y `src/tray.rs` (ventana oculta de mensajes, icono circular 16×16 generado dinámicamente con GDI en memoria sin `.ico` externos, `SetTimer` cada 5 s, menú contextual nativo con *Actualizar ahora*, *Abrir Administrador de tareas* y *Salir* limpiando con `NIM_DELETE`).
+  - Se usó `#![cfg_attr(not(test), windows_subsystem = "windows")]` en `src/main.rs` para evitar la ventana de consola en producción sin perder la salida de `cargo test`.
+  - Pasaron **9/9 tests unitarios** en todo el workspace sin warnings, se compiló `release-small` obteniendo **`rustlite-tray.exe` de 129.5 KB**, se desplegó en el Target por `scp` y se verificó en ejecución real: **2.15 MB de memoria privada** (`PrivateMemorySize64`), **16.21 MB de Working Set** (incluyendo DLLs compartidas de Win32), **3 hilos**, **194 handles** y **0.17 s** de CPU acumulada (~0% en reposo).
+- **Conceptos clave:**
+  - **Cargo Workspace multi-crate:** compartir versión y dependencias desde el `Cargo.toml` raíz mientras cada crate activa solo sus propias features de `windows` (evitando engordar `rustlite-diag` con APIs GUI).
+  - **`#![cfg_attr(not(test), windows_subsystem = "windows")]`:** directiva condicional que oculta la consola al ejecutar el `.exe` pero la mantiene activa al correr `cargo test`.
+  - **Bucle de mensajes Win32 + `SetTimer`:** el hilo queda dormido esperando mensajes del SO (`GetMessageW`), logrando ~0% CPU en reposo.
+
 ---
 
-## Hitos completados (Fase 1)
+## Hitos completados (Fases 1, 2 y 3)
 
 - [x] **Paso 3:** Ejecutar `cargo test -p rustlite-diag` (comprobar dependencias + enlazador C++ MSVC + tests unitarios).
 - [x] **Paso 4:** Instalar Visual Studio Build Tools (C++) y pasar tests en verde.
@@ -145,3 +156,4 @@
 - [x] **Paso 12:** Verificación real `baseline_ssh.json` vs `post_sin_widgets.json` por SSH (`Widgets 2→0`, `-68.8 MB` directos; RAM usada `2844.8 MB` / `5153.8 MB` disponibles).
 - [x] **Paso 13:** `rustlite-diag v0.1.2` — tabla `WebView2 por App Padre` en `compare`, 5/5 tests en verde, binario `release-small` de 440 KB verificado en Target vía SSH.
 - [x] **Paso 14:** `rustlite-diag v0.2.0` — subcomando `audit-startup` (Fase 3) con Win32 Registry + `StartupApproved` + sanitización automática (7/7 tests, 455.5 KB).
+- [x] **Paso 15:** `crates/rustlite-tray` (Fase 2) — monitor nativo Win32 en bandeja del sistema con icono dinámico GDI y menú contextual (9/9 tests workspace, **129.5 KB** en `release-small`).
