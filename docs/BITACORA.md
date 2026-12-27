@@ -7,8 +7,8 @@
 ## Estado actual
 
 - **Fase:** Fase 1 (MVP) completada — `crates/rustlite-diag`
-- **Último paso completado:** Paso 10 (v0.1.1) — Agrupación de `widgetboard` en `Widgets` y detección automática del proceso padre de `msedgewebview2` en `rustlite-diag`, compilado en `release-small` (440.5 KB).
-- **Próximo paso pendiente:** Probar `rustlite-diag v0.1.1` en el equipo de laboratorio (Target) tras el reinicio y confirmar si se hace commit/push de v0.1.1.
+- **Último paso completado:** Paso 12 — Verificación real tras desinstalar `Windows Web Experience Pack` (Widgets `2→0`, `-68.8 MB` / `-100%`) y análisis científico de `baseline_ssh.json` vs `post_sin_widgets.json`.
+- **Próximo paso pendiente:** Decidir el siguiente bloque del proyecto (mejorar `rustlite-diag` con delta de `WebView2 por App Padre` en `compare`, iniciar Fase 2 `rustlite-tray`, o iniciar Fase 3 auditoría de inicio `Run`).
 - **Git:** Rama `main` inicializada y sincronizada con `origin/main` en GitHub.
 
 ---
@@ -87,6 +87,30 @@
   - **Closures genéricas (`F: Fn(...)`) para testabilidad:** inyectar la búsqueda de procesos como closure permite probar árboles de padres anidados, nodos huérfanos y ciclos en tests unitarios sin depender del SO.
   - **Retrocompatibilidad con `#[serde(default)]`:** permite evolucionar el esquema JSON sin romper la lectura de snapshots anteriores.
 
+### Paso 11 — Laboratorio remoto por OpenSSH (LAN) y hallazgos de Windows 11 moderno (Widgets y UCPD)
+- **Qué se hizo:**
+  - Se verificó `rustlite-diag v0.1.1` en el equipo de laboratorio (Target): confirmó `msedgewebview2` (6 inst, ~342 MB) bajo `searchhost` y la agrupación de `widgetboard` + `widgets` (2 inst, ~73 MB) en el foco `Widgets`.
+  - Se configuró **OpenSSH Server** nativo de Windows 11 en el Target para desplegar binarios con `scp` y ejecutar mediciones con `ssh` desde el Host, manteniendo el control paso a paso.
+  - Se capturó `baseline_ssh.json` vía SSH y se desinstaló oficialmente el paquete `Windows Web Experience Pack` (`9MSSGKG348SP`) con `winget` (100% reversible con `winget install 9MSSGKG348SP`), reiniciando el Target para medir el impacto real.
+- **Hallazgos clave y buenas prácticas aprendidas:**
+  - **OpenSSH seguro entre dos Windows 11 en LAN:**
+    1. Restringir la regla de firewall `OpenSSH-Server-In-TCP` (puerto 22) únicamente al perfil **`Private`** (y cambiar la red doméstica de `Public` a `Private` si hace falta).
+    2. Usar una **llave Ed25519 dedicada** para el laboratorio y resolver el Target por **mDNS (`.local`)** para no depender de IPs DHCP dinámicas.
+    3. **Detalle crítico de Windows OpenSSH:** si la cuenta del Target pertenece a `BUILTIN\Administradores` (`S-1-5-32-544`), OpenSSH ignora `~/.ssh/authorized_keys` y exige `C:\ProgramData\ssh\administrators_authorized_keys` (ASCII/UTF-8 sin BOM) con permisos estrictos solo para `SYSTEM` (`*S-1-5-18`) y `Administradores` (`*S-1-5-32-544`).
+    4. Configurar `HKLM:\SOFTWARE\OpenSSH\DefaultShell` apuntando a PowerShell y verificar siempre el usuario real con `whoami` (en Windows con cuentas locales/Microsoft puede diferir del nombre de la carpeta en `C:\Users\`).
+  - **Visibilidad elevada en `rustlite-diag`:** ejecutar `rustlite-diag` en una sesión elevada (como SSH Administrador) permite leer el Working Set real de procesos protegidos del sistema (`svchost`, `msmpeng`, `memory compression`) que una consola estándar no muestra. Para comparativas válidas, capturar siempre `antes` y `despues` con el mismo nivel de privilegios.
+  - **Widgets en Windows 11 moderno:** desactivar Widgets tanto en la **barra de tareas** como en la **pantalla de bloqueo** solo oculta la interfaz, pero mantiene 2 procesos de `widgets` (~69–73 MB) en memoria. Además, Windows 11 protege `HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests` frente a escritura desde scripts (`powershell.exe` / `reg.exe`), incluso con sesión elevada y `FullControl`. La vía oficial, limpia y reversible sin desactivar protecciones es `winget uninstall --id 9MSSGKG348SP` (reversible con `winget install 9MSSGKG348SP`).
+
+### Paso 12 — Medición real `post-sin-widgets` y análisis científico vía SSH
+- **Qué se hizo:** Tras el reinicio y reposo del equipo de laboratorio (Target), se ejecutó en remoto vía OpenSSH `rustlite-diag snapshot --out post_sin_widgets.json --label post-sin-widgets` y `rustlite-diag compare baseline_ssh.json post_sin_widgets.json` (ambos con el mismo nivel elevado de privilegios).
+- **Resultados verificados (anonimizados):**
+  - **Foco `Widgets`:** pasó de **2 → 0 instancias** (`68.8 MB → 0.0 MB`, **`-68.8 MB` / `-100.0%`**). Eliminación completa y limpia de `widgets` / `widgetboard` / `widgetservice` en reposo.
+  - **Memoria global:** RAM Física Usada bajó de `3552.1 MB` a `2844.8 MB` (`-707.2 MB`, `-19.9%`, dejando `5153.8 MB` disponibles de ~8 GB) y Commit Usado bajó de `2923.6 MB` a `2434.7 MB` (`-488.9 MB`, `-16.7%`).
+  - **WebView2 por App Padre:** `msedgewebview2` permaneció en `6 → 6` instancias (`338.6 MB`), 100% bajo `searchhost`.
+- **Lección científica clave:**
+  - Aunque la caída global fue de `-707.2 MB` en RAM y `-488.9 MB` en Commit, el ahorro **directo atribuible** a desinstalar `Windows Web Experience Pack` es **`-68.8 MB`** (`Widgets 2→0`). El resto del descenso global proviene del reinicio limpio (`memory compression` `153.4 → 0 MB`, `svchost` `45→40` instancias `-60.3 MB`, caché del sistema `-2682.8 MB`), incluso con actividad temporal post-arranque (`backgroundtaskhost` `+183.3 MB`, `systemsettings` `+110.3 MB`).
+  - **Tip de PowerShell + SSH:** al encadenar comandos remotos con variables de PowerShell como `$LASTEXITCODE`, usar **comillas simples** (`ssh host '...'`) en el Host evita que PowerShell local expanda `$LASTEXITCODE` antes de enviarlo al equipo remoto.
+
 ---
 
 ## Hitos completados (Fase 1)
@@ -97,4 +121,6 @@
 - [x] **Paso 6:** Prueba en vivo local de `snapshot` y `compare`.
 - [x] **Paso 7–8:** Mediciones reales y comparativa `antes.json` vs `despues.json` en el equipo de laboratorio (Target).
 - [x] **Paso 9:** `README.md` bilingüe, revisión de sanitización, inicialización de Git (`main`) y primer push a GitHub.
-- [x] **Paso 10:** `rustlite-diag v0.1.1` (`widgetboard` en `Widgets` + tabla `WebView2 por App Padre`, binario `release-small` de 440.5 KB).
+- [x] **Paso 10:** `rustlite-diag v0.1.1` (`widgetboard` en `Widgets` + tabla `WebView2 por App Padre`, binario `release-small` de 440.5 KB, commit `216ccc1`).
+- [x] **Paso 11:** Flujo remoto seguro por OpenSSH en LAN (mDNS + Ed25519 + `administrators_authorized_keys`) y hallazgos sobre Widgets/UCPD en Windows 11.
+- [x] **Paso 12:** Verificación real `baseline_ssh.json` vs `post_sin_widgets.json` por SSH (`Widgets 2→0`, `-68.8 MB` directos; RAM usada `2844.8 MB` / `5153.8 MB` disponibles).
