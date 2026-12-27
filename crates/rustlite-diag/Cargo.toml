@@ -1,0 +1,20 @@
+[package]
+name = "rustlite-diag"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "CLI ligera en Rust para capturar snapshots de memoria/procesos en Windows 11 y comparar antes vs. después."
+
+[[bin]]
+name = "rustlite-diag"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sysinfo.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true

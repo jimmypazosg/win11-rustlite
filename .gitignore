@@ -1,0 +1,33 @@
+# Rust / Cargo build artifacts
+/target/
+**/*.rs.bk
+Cargo.lock
+
+# Compiled binaries and debug symbols
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+
+# Local snapshots, logs, and unsanitized lab reports
+baseline_*.json
+snapshot_*.json
+*_snapshot.json
+antes.json
+despues.json
+before.json
+after.json
+*.log
+*.local.*
+reports/
+snapshots/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
