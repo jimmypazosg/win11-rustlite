@@ -6,10 +6,10 @@
 
 ## Estado actual
 
-- **Fase:** Fase 1 (MVP) — `crates/rustlite-diag`
-- **Último paso completado:** Paso 8 — Ciclo completo de laboratorio (`antes.json` -> ajuste reversible -> `despues.json` -> `compare`) completado y analizado
-- **Próximo paso pendiente:** Paso 9 — Decidir siguiente mejora en `rustlite-diag` (ej. incluir `widgetboard` en el grupo `Widgets` y/o añadir columna de proceso padre para `msedgewebview2`) o avanzar a Fase 2/3.
-- **Git:** Pendiente de inicializar/hacer primer commit tras revisar archivos y verificar compilación.
+- **Fase:** Fase 1 (MVP) completada — `crates/rustlite-diag`
+- **Último paso completado:** Paso 9 — `README.md` bilingüe (EN/ES), inicialización de Git en `main` y primer push al repositorio público (`49b6c86`).
+- **Próximo paso pendiente:** Paso 10 — Decidir siguiente mejora en `rustlite-diag` (ej. incluir `widgetboard` en el grupo `Widgets` y/o añadir columna de proceso padre para `msedgewebview2`) o avanzar a Fase 2/3.
+- **Git:** Rama `main` inicializada y sincronizada con `origin/main` en GitHub.
 
 ---
 
@@ -71,12 +71,19 @@
   - También permitió ver con transparencia de dónde vino el cambio real (cierre de `notepad`, `lockapp`, aparición de `updater`, `crossdeviceresume` y `widgetboard`), evitando atribuir ahorros a la causa equivocada.
 - **Mejora real detectada para `rustlite-diag`:** En Windows 11 moderno existe el proceso `widgetboard` además de `widgets`/`widgetservice`; conviene agruparlo dentro del foco `Widgets` en `src/metrics.rs`.
 
+### Paso 9 — `README.md` bilingüe, inicialización de Git y primer push a GitHub
+- **Qué se hizo:** Se generó un `README.md` bilingüe (inglés y español en el mismo archivo, con *badges* y ejemplo de salida anonimizado), se actualizó la URL del repositorio en `Cargo.toml`, se inicializó Git en la rama `main`, se verificó con `git status --ignored -s` que los archivos locales (`target/`, `notas.local.md`, `*.local.json`, `*.exe`) quedan excluidos, y se subió el primer commit (`49b6c86`) a `origin/main`.
+- **Conceptos clave:**
+  - `git status --ignored -s`: audita qué archivos están ignorados (`!!`) frente a los no rastreados (`??`) antes del primer commit.
+  - `git ls-remote --symref <url> HEAD`: consulta la rama por defecto de un repositorio remoto sin descargar nada.
+
 ---
 
-## Próximos pasos planificados (Fase 1)
+## Hitos completados (Fase 1)
 
-1. **Paso 3:** Ejecutar `cargo test -p rustlite-diag` (comprobar dependencias + enlazador C++ MSVC + tests unitarios).
-2. **Paso 4:** Si faltara `link.exe`, instalar Visual Studio Build Tools (C++).
-3. **Paso 5:** Compilar el binario release (`cargo build --release -p rustlite-diag` y probar `release-small`).
-4. **Paso 6:** Primera prueba de `snapshot` y `compare` en el equipo de laboratorio (Target).
-5. **Paso 7:** Revisar todo e inicializar el repositorio Git de forma limpia.
+- [x] **Paso 3:** Ejecutar `cargo test -p rustlite-diag` (comprobar dependencias + enlazador C++ MSVC + tests unitarios).
+- [x] **Paso 4:** Instalar Visual Studio Build Tools (C++) y pasar tests en verde.
+- [x] **Paso 5:** Compilar binarios `release` y `release-small` (437.5 KB).
+- [x] **Paso 6:** Prueba en vivo local de `snapshot` y `compare`.
+- [x] **Paso 7–8:** Mediciones reales y comparativa `antes.json` vs `despues.json` en el equipo de laboratorio (Target).
+- [x] **Paso 9:** `README.md` bilingüe, revisión de sanitización, inicialización de Git (`main`) y primer push a GitHub.
