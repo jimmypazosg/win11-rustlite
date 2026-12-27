@@ -11,6 +11,8 @@ pub struct ComparisonReport {
     pub memory_diffs: Vec<MetricDiff>,
     pub count_diffs: Vec<CountDiff>,
     pub focus_diffs: Vec<ProcessGroupDiff>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub webview2_parent_diffs: Vec<ProcessGroupDiff>,
     pub top_group_diffs: Vec<ProcessGroupDiff>,
 }
 
@@ -79,6 +81,8 @@ pub fn build_comparison(before: &Snapshot, after: &Snapshot, top_n: usize) -> Co
     ];
 
     let focus_diffs = diff_group_lists(&before.focus_groups, &after.focus_groups, false);
+    let webview2_parent_diffs =
+        diff_group_lists(&before.webview2_by_parent, &after.webview2_by_parent, true);
     let mut top_group_diffs = diff_group_lists(&before.top_groups, &after.top_groups, true);
     top_group_diffs.truncate(top_n);
 
@@ -90,6 +94,7 @@ pub fn build_comparison(before: &Snapshot, after: &Snapshot, top_n: usize) -> Co
         memory_diffs,
         count_diffs,
         focus_diffs,
+        webview2_parent_diffs,
         top_group_diffs,
     }
 }
@@ -259,13 +264,25 @@ pub fn print_comparison_report(report: &ComparisonReport) {
         );
     }
 
+    print_group_diff_table("Focos Win11 (Working Set)", &report.focus_diffs);
+
+    if !report.webview2_parent_diffs.is_empty() {
+        print_group_diff_table("WebView2 por App Padre", &report.webview2_parent_diffs);
+    }
+
+    if !report.top_group_diffs.is_empty() {
+        print_group_diff_table("Mayores Cambios por Grupo", &report.top_group_diffs);
+    }
+}
+
+fn print_group_diff_table(title: &str, rows: &[ProcessGroupDiff]) {
     println!();
     println!(
         "{:<26} {:>9} {:>11} {:>11} {:>11} {:>8}",
-        "Focos Win11 (Working Set)", "Inst A->D", "Antes (MB)", "Desp. (MB)", "Delta (MB)", "Delta %"
+        title, "Inst A->D", "Antes (MB)", "Desp. (MB)", "Delta (MB)", "Delta %"
     );
     println!("{}", "-".repeat(81));
-    for g in &report.focus_diffs {
+    for g in rows {
         let inst = format!("{}->{}", g.before_instances, g.after_instances);
         println!(
             "{:<26} {:>9} {:>11.1} {:>11.1} {:>+11.1} {:>8}",
@@ -276,32 +293,6 @@ pub fn print_comparison_report(report: &ComparisonReport) {
             g.delta_mib,
             fmt_pct(g.delta_pct)
         );
-    }
-
-    if !report.top_group_diffs.is_empty() {
-        println!();
-        println!(
-            "{:<26} {:>9} {:>11} {:>11} {:>11} {:>8}",
-            "Mayores Cambios por Grupo",
-            "Inst A->D",
-            "Antes (MB)",
-            "Desp. (MB)",
-            "Delta (MB)",
-            "Delta %"
-        );
-        println!("{}", "-".repeat(81));
-        for g in &report.top_group_diffs {
-            let inst = format!("{}->{}", g.before_instances, g.after_instances);
-            println!(
-                "{:<26} {:>9} {:>11.1} {:>11.1} {:>+11.1} {:>8}",
-                g.group_name,
-                inst,
-                g.before_mib,
-                g.after_mib,
-                g.delta_mib,
-                fmt_pct(g.delta_pct)
-            );
-        }
     }
 }
 
@@ -365,5 +356,50 @@ mod tests {
 
         let webview = &report.focus_diffs[0];
         assert!((webview.delta_mib - (-280.0)).abs() < 0.01);
+        assert!(report.webview2_parent_diffs.is_empty());
+    }
+
+    #[test]
+    fn computes_webview2_parent_diffs() {
+        let mb = 1024 * 1024;
+        let mut before = sample_snapshot(3000, 380);
+        before.webview2_by_parent = vec![
+            ProcessGroup {
+                group_name: "searchhost".to_string(),
+                instances: 6,
+                working_set_bytes: 300 * mb,
+                virtual_bytes: 300 * mb,
+            },
+            ProcessGroup {
+                group_name: "widgets".to_string(),
+                instances: 2,
+                working_set_bytes: 80 * mb,
+                virtual_bytes: 80 * mb,
+            },
+        ];
+
+        let mut after = sample_snapshot(2900, 330);
+        after.webview2_by_parent = vec![ProcessGroup {
+            group_name: "searchhost".to_string(),
+            instances: 6,
+            working_set_bytes: 330 * mb,
+            virtual_bytes: 330 * mb,
+        }];
+
+        let report = build_comparison(&before, &after, 10);
+        assert_eq!(report.webview2_parent_diffs.len(), 2);
+
+        // Ordenado por mayor cambio absoluto en MB: widgets (-80 MB) primero, luego searchhost (+30 MB)
+        let first = &report.webview2_parent_diffs[0];
+        assert_eq!(first.group_name, "widgets");
+        assert_eq!(first.before_instances, 2);
+        assert_eq!(first.after_instances, 0);
+        assert!((first.delta_mib - (-80.0)).abs() < 0.01);
+
+        let second = &report.webview2_parent_diffs[1];
+        assert_eq!(second.group_name, "searchhost");
+        assert_eq!(second.before_instances, 6);
+        assert_eq!(second.after_instances, 6);
+        assert!((second.delta_mib - 30.0).abs() < 0.01);
     }
 }

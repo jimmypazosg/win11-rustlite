@@ -7,8 +7,8 @@
 ## Estado actual
 
 - **Fase:** Fase 1 (MVP) completada — `crates/rustlite-diag`
-- **Último paso completado:** Paso 12 — Verificación real tras desinstalar `Windows Web Experience Pack` (Widgets `2→0`, `-68.8 MB` / `-100%`) y análisis científico de `baseline_ssh.json` vs `post_sin_widgets.json`.
-- **Próximo paso pendiente:** Decidir el siguiente bloque del proyecto (mejorar `rustlite-diag` con delta de `WebView2 por App Padre` en `compare`, iniciar Fase 2 `rustlite-tray`, o iniciar Fase 3 auditoría de inicio `Run`).
+- **Último paso completado:** Paso 13 (`v0.1.2`) — Delta de `WebView2 por App Padre` en `compare`, refactor DRY (`print_group_diff_table`), 5/5 tests en verde, binario `release-small` de 440 KB desplegado y verificado en el Target vía SSH.
+- **Próximo paso pendiente:** Confirmar commit/push de `v0.1.2` y pasar a Fase 3 (subcomando `audit-startup` para auditar entradas de inicio `Run` en HKCU/HKLM) y luego Fase 2 (`crates/rustlite-tray`).
 - **Git:** Rama `main` inicializada y sincronizada con `origin/main` en GitHub.
 
 ---
@@ -111,6 +111,15 @@
   - Aunque la caída global fue de `-707.2 MB` en RAM y `-488.9 MB` en Commit, el ahorro **directo atribuible** a desinstalar `Windows Web Experience Pack` es **`-68.8 MB`** (`Widgets 2→0`). El resto del descenso global proviene del reinicio limpio (`memory compression` `153.4 → 0 MB`, `svchost` `45→40` instancias `-60.3 MB`, caché del sistema `-2682.8 MB`), incluso con actividad temporal post-arranque (`backgroundtaskhost` `+183.3 MB`, `systemsettings` `+110.3 MB`).
   - **Tip de PowerShell + SSH:** al encadenar comandos remotos con variables de PowerShell como `$LASTEXITCODE`, usar **comillas simples** (`ssh host '...'`) en el Host evita que PowerShell local expanda `$LASTEXITCODE` antes de enviarlo al equipo remoto.
 
+### Paso 13 — `rustlite-diag v0.1.2`: delta de `WebView2 por App Padre` en `compare`
+- **Qué se hizo:**
+  - Se añadió `webview2_parent_diffs: Vec<ProcessGroupDiff>` a `ComparisonReport` en `crates/rustlite-diag/src/compare.rs` con `#[serde(skip_serializing_if = "Vec::is_empty")]` para mantener 100% de retrocompatibilidad con snapshots v0.1.0.
+  - Se reutilizó `diff_group_lists` para calcular y ordenar los cambios por app anfitriona de WebView2, y se extrajo `print_group_diff_table` (refactor DRY) eliminando bucles duplicados de formato.
+  - Se añadió el test unitario `computes_webview2_parent_diffs` (5/5 tests en verde, 0 warnings), se subió la versión del workspace a `0.1.2` en `Cargo.toml` y se compiló `release-small` (**440.0 KB**, incluso 0.5 KB más ligero que v0.1.1 gracias al refactor DRY).
+  - Se desplegó por `scp` al equipo de laboratorio (Target) y se verificó en vivo con `compare baseline_ssh.json post_sin_widgets.json`, mostrando la nueva sección `WebView2 por App Padre` (`searchhost 6->6`, `305.3 → 338.6 MB`).
+- **Conceptos clave:**
+  - **DRY y tamaño de binario:** factorizar helpers de formato (`print_group_diff_table`) no solo hace el código más legible; con `opt-level = "z"` y `lto = true`, también reduce las llamadas duplicadas a `std::fmt` y el tamaño final del `.exe`.
+
 ---
 
 ## Hitos completados (Fase 1)
@@ -124,3 +133,4 @@
 - [x] **Paso 10:** `rustlite-diag v0.1.1` (`widgetboard` en `Widgets` + tabla `WebView2 por App Padre`, binario `release-small` de 440.5 KB, commit `216ccc1`).
 - [x] **Paso 11:** Flujo remoto seguro por OpenSSH en LAN (mDNS + Ed25519 + `administrators_authorized_keys`) y hallazgos sobre Widgets/UCPD en Windows 11.
 - [x] **Paso 12:** Verificación real `baseline_ssh.json` vs `post_sin_widgets.json` por SSH (`Widgets 2→0`, `-68.8 MB` directos; RAM usada `2844.8 MB` / `5153.8 MB` disponibles).
+- [x] **Paso 13:** `rustlite-diag v0.1.2` — tabla `WebView2 por App Padre` en `compare`, 5/5 tests en verde, binario `release-small` de 440 KB verificado en Target vía SSH.
