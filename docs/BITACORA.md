@@ -6,9 +6,9 @@
 
 ## Estado actual
 
-- **Fase:** Fases 1, 2 y 3 (MVP completo) implementadas — `crates/rustlite-diag` + `crates/rustlite-tray`
-- **Último paso completado:** Paso 15 (`v0.2.0`) — `crates/rustlite-tray` (129.5 KB) probado en vivo en el Target: **2.15 MB** de memoria privada, **16.21 MB** Working Set (con DLLs compartidas de Win32), 3 hilos, 194 handles y 0.17 s de CPU.
-- **Próximo paso pendiente:** Commit/push de `crates/rustlite-tray` y actualización de `README.md` con `audit-startup` y `rustlite-tray`.
+- **Fase:** Fase 4 iniciada — `crates/rustlite-pack` (orquestador declarativo e interactivo de packs oficiales sobre `winget`)
+- **Último paso completado:** Paso 16 — `crates/rustlite-pack` (**424 KB**, 13/13 tests) probado en ciclo completo en el Target: instalación (`4/4` verificados SHA256), benchmark (`fd` **1.84×** vs `Get-ChildItem`), `audit-startup` (**0** entradas nuevas) y desinstalación completa reversible (`uninstall search-files`).
+- **Próximo paso pendiente:** Decidir el enfoque gráfico para usuarios de escritorio (potenciar `rustlite-tray.exe` con menú ampliado / *Iniciar con Windows*, o añadir un pack de utilidades gráficas ligeras).
 - **Git:** Rama `main` inicializada y sincronizada con `origin/main` en GitHub.
 
 ---
@@ -141,6 +141,20 @@
   - **`#![cfg_attr(not(test), windows_subsystem = "windows")]`:** directiva condicional que oculta la consola al ejecutar el `.exe` pero la mantiene activa al correr `cargo test`.
   - **Bucle de mensajes Win32 + `SetTimer`:** el hilo queda dormido esperando mensajes del SO (`GetMessageW`), logrando ~0% CPU en reposo.
 
+### Paso 16 — Fase 4: `crates/rustlite-pack` (gestor de packs oficiales en Rust sobre `winget`)
+- **Qué se hizo:**
+  - Se creó el tercer crate del workspace (`crates/rustlite-pack`) reutilizando únicamente `clap` del workspace (sin dependencias externas nuevas).
+  - Se implementaron 4 módulos:
+    - `src/catalog.rs`: catálogo oficial tipado con el primer pack `search-files` (`ripgrep`, `fd`, `zoxide`, `Yazi`) y filtros `--only` / `--exclude`.
+    - `src/winget.rs`: detección de estado (`winget list --id ... --exact`), construcción de comandos exactos y soporte `--dry-run`.
+    - `src/interactive.rs`: selector interactivo por consola (`[x]` / `[ ]`) y planificador `compute_manage_plan` que calcula qué instalar y qué desinstalar en una sola operación (`manage`).
+    - `src/main.rs`: subcomandos `list`, `status`, `install`, `uninstall` y `manage`.
+  - Pasaron **13/13 tests unitarios** en todo el workspace (4 nuevos en `rustlite-pack`) sin warnings, se compiló `release-small` (**424 KB**), se copió al Target por `scp` y se instaló el pack `search-files` completo (`4/4` verificados con SHA256 en 43 s).
+  - **Verificación real en Target:** los 4 comandos quedaron en `PATH` (`rg 16.0.0`, `fd 10.5.2`, `zoxide 0.11.0`, `Yazi 26.9.1`), `fd` listó 3,370 `.dll` en `System32` en **236.2 ms** frente a **434.4 ms** de `Get-ChildItem` (**1.84× más rápido** en 1 nivel), `rustlite-diag audit-startup` confirmó **0 entradas nuevas en el arranque** y **0 MB en segundo plano**, y `rustlite-pack uninstall search-files` confirmó la **reversibilidad completa** en un solo comando.
+- **Conceptos clave:**
+  - **Orquestación sobre `winget` vs. reempaquetado:** delegar la descarga e instalación a `winget --id <ID> --exact` conserva la cadena de confianza oficial (repos de GitHub + verificación SHA256 de Microsoft) mientras ofrece una experiencia unificada de pack 100% reversible.
+  - **Cálculo declarativo de diferencias (`compute_manage_plan`):** comparar el estado actual (`installed: &[bool]`) contra el estado deseado (`desired: &[bool]`) permite marcar y desmarcar herramientas en una sola pantalla y ejecutar solo los cambios necesarios.
+
 ---
 
 ## Hitos completados (Fases 1, 2 y 3)
@@ -157,3 +171,4 @@
 - [x] **Paso 13:** `rustlite-diag v0.1.2` — tabla `WebView2 por App Padre` en `compare`, 5/5 tests en verde, binario `release-small` de 440 KB verificado en Target vía SSH.
 - [x] **Paso 14:** `rustlite-diag v0.2.0` — subcomando `audit-startup` (Fase 3) con Win32 Registry + `StartupApproved` + sanitización automática (7/7 tests, 455.5 KB).
 - [x] **Paso 15:** `crates/rustlite-tray` (Fase 2) — monitor nativo Win32 en bandeja del sistema con icono dinámico GDI y menú contextual (9/9 tests workspace, **129.5 KB** en `release-small`).
+- [x] **Paso 16:** `crates/rustlite-pack` (Fase 4) — gestor de packs oficiales sobre `winget` con `list`, `status`, `install`, `uninstall` y `manage` interactivo (13/13 tests workspace, **424 KB** en `release-small`, verificado `--dry-run` en Target).

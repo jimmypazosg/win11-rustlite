@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/rustlite-diag",
     "crates/rustlite-tray",
+    "crates/rustlite-pack",
 ]
 
 [workspace.package]

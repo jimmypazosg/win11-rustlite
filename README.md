@@ -46,6 +46,11 @@ A modular, lightweight, and reversible Rust CLI toolkit to **diagnose, measure (
 - **Dynamic GDI tray icon:** Generated in memory with zero external `.ico` files — Green (`< 70%` RAM), Amber (`70–85%`), Red (`>= 85%`), refreshed every 5 seconds via Win32 `SetTimer`.
 - **Live tooltip & native context menu:** Shows Physical RAM, Commit Charge, and process count, with quick actions (*Refresh now*, *Open Task Manager*, *Exit*).
 
+### `rustlite-pack` — Declarative & Interactive Official Pack Manager
+
+- **Zero repackaging, 100% official sources:** Orchestrates `winget --id <ID> --exact` (GitHub releases + Microsoft SHA256 verification) in a ~424 KB portable `.exe`.
+- **Full reversibility & interactive selection:** Supports `list`, `status`, `install`, `uninstall`, `--only` / `--exclude`, `--dry-run`, and unified interactive `manage` (check to install, uncheck to remove in one pass).
+
 ### Workspace Structure
 
 ```text
@@ -53,7 +58,8 @@ win11-rustlite/
 ├── Cargo.toml                # Cargo workspace and build profiles (dev, release, release-small)
 ├── crates/
 │   ├── rustlite-diag/        # Phase 1 & 3: snapshot, compare (WebView2 parent diffs), audit-startup
-│   └── rustlite-tray/        # Phase 2: native Win32 system tray monitor (~130 KB)
+│   ├── rustlite-tray/        # Phase 2: native Win32 system tray monitor (~130 KB)
+│   └── rustlite-pack/        # Phase 4: official winget pack manager (~424 KB)
 ├── docs/
 │   └── BITACORA.md           # Public progress & learning log
 ├── LICENSE                   # MIT License
@@ -65,6 +71,7 @@ win11-rustlite/
 - [x] **Phase 1 (MVP):** `crates/rustlite-diag` — Portable CLI to capture anonymized RAM, Commit Charge, WebView2 parent attribution, and grouped process snapshots in JSON, and compare two snapshots showing MB and percentage deltas.
 - [x] **Phase 2:** `crates/rustlite-tray` — Minimal native Win32 system tray utility with dynamic GDI status icon and live metrics (~130 KB binary, ~2.2 MB private RAM).
 - [x] **Phase 3:** `rustlite-diag audit-startup` — Read-only startup auditing (`Run` HKCU/HKLM/Run32 + `StartupApproved`) with automatic path sanitization.
+- [x] **Phase 4 (in progress):** `crates/rustlite-pack` — Declarative and interactive pack manager over official `winget` sources (`search-files` pack + extensible catalog).
 
 ### Build Requirements (Host Machine)
 
@@ -103,6 +110,7 @@ The portable executables are generated at:
 
 - `target\release-small\rustlite-diag.exe` (~455 KB)
 - `target\release-small\rustlite-tray.exe` (~130 KB)
+- `target\release-small\rustlite-pack.exe` (~424 KB)
 
 ### Usage on the Lab Machine (Target)
 
@@ -232,6 +240,11 @@ Conjunto modular, ligero y reversible de herramientas CLI en Rust para **diagnos
 - **Icono GDI dinámico:** generado en memoria sin archivos `.ico` externos — Verde (`< 70%` RAM), Ámbar (`70–85%`), Rojo (`>= 85%`), actualizado cada 5 segundos con Win32 `SetTimer`.
 - **Tooltip en vivo y menú contextual nativo:** muestra RAM física, *Commit Charge* y nº de procesos, con acciones rápidas (*Actualizar ahora*, *Abrir Administrador de tareas*, *Salir*).
 
+### `rustlite-pack` — Gestor declarativo e interactivo de packs oficiales
+
+- **Sin reempaquetar, fuentes 100% oficiales:** orquesta `winget --id <ID> --exact` (releases de GitHub + verificación SHA256 de Microsoft) en un `.exe` portable de ~424 KB.
+- **Reversibilidad total y selección interactiva:** incluye `list`, `status`, `install`, `uninstall`, `--only` / `--exclude`, `--dry-run` y modo unificado `manage` (marca para instalar, desmarca para quitar en una sola pasada).
+
 ### Estructura del workspace
 
 ```text
@@ -239,7 +252,8 @@ win11-rustlite/
 ├── Cargo.toml                # Workspace Cargo y perfiles (dev, release, release-small)
 ├── crates/
 │   ├── rustlite-diag/        # Fases 1 y 3: snapshot, compare (deltas WebView2 padre), audit-startup
-│   └── rustlite-tray/        # Fase 2: monitor nativo Win32 en bandeja del sistema (~130 KB)
+│   ├── rustlite-tray/        # Fase 2: monitor nativo Win32 en bandeja del sistema (~130 KB)
+│   └── rustlite-pack/        # Fase 4: gestor de packs oficiales sobre winget (~424 KB)
 ├── docs/
 │   └── BITACORA.md           # Bitácora pública de progreso y aprendizaje
 ├── LICENSE                   # Licencia MIT
@@ -251,6 +265,7 @@ win11-rustlite/
 - [x] **Fase 1 (MVP):** `crates/rustlite-diag` — CLI portable para capturar RAM, *Commit Charge*, atribución de WebView2 por app padre y top N procesos agrupados en JSON anonimizado, y comparar dos snapshots mostrando diferencias en MB y porcentaje.
 - [x] **Fase 2:** `crates/rustlite-tray` — Utilidad mínima nativa Win32 en bandeja del sistema con icono GDI dinámico y métricas en vivo (~130 KB, ~2.2 MB de RAM privada).
 - [x] **Fase 3:** `rustlite-diag audit-startup` — Auditoría de inicio automático de solo lectura (`Run` HKCU/HKLM/Run32 + `StartupApproved`) con sanitización automática de rutas.
+- [x] **Fase 4 (en curso):** `crates/rustlite-pack` — Gestor declarativo e interactivo de packs oficiales sobre `winget` (pack `search-files` + catálogo extensible).
 
 ### Requisitos de compilación (Equipo Host)
 
@@ -289,6 +304,7 @@ Los binarios portables quedarán en:
 
 - `target\release-small\rustlite-diag.exe` (~455 KB)
 - `target\release-small\rustlite-tray.exe` (~130 KB)
+- `target\release-small\rustlite-pack.exe` (~424 KB)
 
 ### Uso en el equipo de laboratorio (Target)
 
